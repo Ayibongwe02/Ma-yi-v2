@@ -89,14 +89,6 @@ export async function triggerScan(body?: {
   mode?: string;
   refresh_bias?: boolean;
 }) {
-  // The backend's own subprocess budget for a scan is 600s (see
-  // api/main.py _run_scan: yfinance rate-limit retries + backoff across
-  // every configured pair can legitimately take minutes). The old 60s
-  // default here meant the UI gave up and silently swapped in the
-  // synthetic demo feed *while the real scan was still running* — a scan
-  // that was actually succeeding just looked like a dead backend. Give
-  // this call the same headroom as the thing it's waiting on, plus a
-  // small buffer.
   return postJSON("/api/scan", { mode: "live", refresh_bias: true, force: true, ...(body ?? {}) }, 630_000);
 }
 
@@ -108,19 +100,10 @@ export async function fetchKillSwitch(): Promise<{ enabled: boolean }> {
   return getJSON("/api/kill-switch");
 }
 
-export async function fetchCandles(
-  pair: string,
-  timeframe = "1h",
-  limit = 140
-): Promise<Candle[]> {
-  // Backend: GET /api/candles/{pair}?timeframe=&limit=
+export async function fetchCandles(pair: string, timeframe = "1h", limit = 140): Promise<Candle[]> {
   const encoded = encodeURIComponent(pair);
-  const data = await getJSON<Candle[] | { candles: Candle[] }>(`/api/candles/${encoded}`, {
-    timeframe,
-    limit,
-  });
+  const data = await getJSON<Candle[] | { candles: Candle[] }>(`/api/candles/${encoded}`, { timeframe, limit });
   const rows = Array.isArray(data) ? data : (data as any).candles ?? [];
-  // Normalize field names if backend uses different keys
   return rows.map((r: any) => ({
     t: r.t ?? r.time ?? r.datetime ?? r.date ?? "",
     o: Number(r.o ?? r.open),
@@ -135,100 +118,33 @@ export async function fetchMlInsights() {
   return getJSON("/api/ml/insights");
 }
 
-/** Live conviction / MTM / noise for an open (or recently closed) trade. */
-export async function fetchLiveStatus(
-  signalId: number,
-  refresh = true
-): Promise<LiveStatus> {
+export async function fetchLiveStatus(signalId: number, refresh = true): Promise<LiveStatus> {
   return getJSON(`/api/signals/${signalId}/live-status`, { refresh });
 }
 
-/** Open pending trades + ML block for the dedicated Monitor page. */
-export async function fetchMonitorOpen(params?: {
-  refresh?: boolean;
-  limit?: number;
-}): Promise<{
-  ts: string;
-  count: number;
-  trades: Signal[];
-  ml?: Record<string, unknown> | null;
-}> {
-  return getJSON("/api/monitor/open", {
-    refresh: params?.refresh ?? false,
-    limit: params?.limit ?? 40,
-  });
+export async function fetchMonitorOpen(params?: { refresh?: boolean; limit?: number }) {
+  return getJSON("/api/monitor/open", { refresh: params?.refresh ?? false, limit: params?.limit ?? 40 });
 }
 
-/** Ideas + closed trades from the last N hours for the Monitor page. */
-export async function fetchMonitorIdeas(params?: {
-  hours?: number;
-  limit?: number;
-}): Promise<{
-  ts: string;
-  hours: number;
-  closed_count: number;
-  wins: number;
-  losses: number;
-  trades: Signal[];
-  ideas: Array<{
-    kind: string;
-    title: string;
-    detail: string;
-    priority?: number;
-    pattern?: string;
-    pair?: string;
-    side?: string;
-    win_rate?: number;
-    n?: number;
-    wins?: number;
-    losses?: number;
-  }>;
-  by_pattern?: Record<string, unknown>;
-  by_pair?: Record<string, unknown>;
-  ml?: Record<string, unknown> | null;
-}> {
-  return getJSON("/api/monitor/ideas", {
-    hours: params?.hours ?? 4,
-    limit: params?.limit ?? 40,
-  });
+export async function fetchMonitorIdeas(params?: { hours?: number; limit?: number }) {
+  return getJSON("/api/monitor/ideas", { hours: params?.hours ?? 4, limit: params?.limit ?? 40 });
 }
 
-/** Deterministic exit-policy tests plus realized-P&L metrics from closed trades. */
 export async function fetchMonitorValidation(): Promise<ExitValidationReport> {
   return getJSON("/api/monitor/validation");
 }
 
-export async function refreshOpenMonitors(limit = 40): Promise<{
-  ok: boolean;
-  evaluated: number;
-  succeeded: number;
-  results: LiveStatus[];
-}> {
-  const url = new URL(
-    "/api/monitor/refresh",
-    API_BASE || (typeof window !== "undefined" ? window.location.origin : "http://localhost:8000")
-  );
+export async function refreshOpenMonitors(limit = 40) {
+  const url = new URL("/api/monitor/refresh", API_BASE || (typeof window !== "undefined" ? window.location.origin : "http://localhost:8000"));
   url.searchParams.set("limit", String(limit));
-  const res = await fetch(url.toString(), {
-    method: "POST",
-    headers: { Accept: "application/json" },
-    signal: AbortSignal.timeout(60_000),
-  });
-  if (!res.ok) throw new Error(`${res.status} ${res.statusText} for /api/monitor/refresh`);
+  const res = await fetch(url.toString(), { method: "POST", headers: { Accept: "application/json" }, signal: AbortSignal.timeout(60_000) });
+  if (!res.ok) throw new Error(`${res.status} ${res.statusText}`);
   return res.json();
 }
 
-/** Returns true if backend answered /api/health within timeout. */
 export async function probeBackend(): Promise<boolean> {
-  try {
-    await fetchHealth();
-    return true;
-  } catch {
-    return false;
-  }
+  try { await fetchHealth(); return true; } catch { return false; }
 }
-
-/* ---- Phase 4 pages ---- */
 
 export async function fetchAlerts(since?: string): Promise<any> {
   return getJSON("/api/alerts", since ? { since } : undefined);
@@ -242,71 +158,27 @@ export async function fetchPerformanceSummary(): Promise<any> {
   return getJSON("/api/performance/summary");
 }
 
-/** Loads the forecast model and runs one forecast; first run may download weights. */
-export async function testForecaster(): Promise<{
-  ok: boolean;
-  stage: string;
-  message: string;
-  seconds?: number;
-}> {
+export async function testForecaster() {
   return postJSON("/api/forecast/test", undefined, 300_000);
 }
 
-export async function evaluateForecaster(): Promise<{
-  available?: boolean;
-  reason?: string;
-  recommend_as_features?: boolean;
-  auc_lift?: number | null;
-  n_forecasted?: number;
-  [key: string]: unknown;
-}> {
+export async function evaluateForecaster() {
   return postJSON("/api/forecast/ablation", undefined, 300_000);
 }
 
-/** Force a full ML retrain from closed trades + bootstrap + imported labels. */
-export async function retrainMl(): Promise<{
-  ok?: boolean;
-  reason?: string;
-  n_samples?: number;
-  [k: string]: unknown;
-}> {
+export async function retrainMl() {
   return postJSON("/api/ml/retrain", undefined, 180_000);
 }
 
-/** Upload zip/csv/json/jsonl of closed trades to feed the learner (fixes stale ML when scans produce no labels). */
-export async function importLabels(
-  file: File,
-  retrain = true
-): Promise<{
-  ok: boolean;
-  imported?: number;
-  skipped?: number;
-  reason?: string;
-  retrain?: { ok?: boolean; n_samples?: number; reason?: string };
-  sources?: string[];
-  filename?: string;
-  [k: string]: unknown;
-}> {
-  const url = new URL(
-    "/api/ml/import-labels",
-    API_BASE || (typeof window !== "undefined" ? window.location.origin : "http://localhost:8000")
-  );
+export async function importLabels(file: File, retrain = true) {
+  const url = new URL("/api/ml/import-labels", API_BASE || (typeof window !== "undefined" ? window.location.origin : "http://localhost:8000"));
   url.searchParams.set("retrain", retrain ? "true" : "false");
   const body = new FormData();
   body.append("file", file);
-  const res = await fetch(url.toString(), {
-    method: "POST",
-    body,
-    signal: AbortSignal.timeout(180_000),
-  });
+  const res = await fetch(url.toString(), { method: "POST", body, signal: AbortSignal.timeout(180_000) });
   if (!res.ok) {
     let detail = `${res.status} ${res.statusText}`;
-    try {
-      const j = await res.json();
-      if (j?.detail) detail = typeof j.detail === "string" ? j.detail : JSON.stringify(j.detail);
-    } catch {
-      /* ignore */
-    }
+    try { const j = await res.json(); if (j?.detail) detail = typeof j.detail === "string" ? j.detail : JSON.stringify(j.detail); } catch {}
     throw new Error(detail);
   }
   return res.json();
@@ -316,38 +188,34 @@ export async function fetchModelLab(): Promise<any> {
   return getJSON("/api/model/lab");
 }
 
-export async function analyzeImage(file: File): Promise<{
-  ok: boolean;
-  available: boolean;
-  state: string;
-  message: string;
-  filename?: string;
-  width?: number;
-  height?: number;
-  prediction?: unknown;
-}> {
-  const url = new URL(
-    "/api/image/analyze",
-    API_BASE || (typeof window !== "undefined" ? window.location.origin : "http://localhost:8000")
-  );
+export async function analyzeImage(file: File) {
+  const url = new URL("/api/image/analyze", API_BASE || (typeof window !== "undefined" ? window.location.origin : "http://localhost:8000"));
   const body = new FormData();
   body.append("file", file);
-  const res = await fetch(url.toString(), {
-    method: "POST",
-    body,
-    signal: AbortSignal.timeout(30_000),
-  });
+  const res = await fetch(url.toString(), { method: "POST", body, signal: AbortSignal.timeout(30_000) });
   if (!res.ok) {
     let detail = `${res.status} ${res.statusText}`;
-    try {
-      const j = await res.json();
-      if (j?.detail) detail = typeof j.detail === "string" ? j.detail : JSON.stringify(j.detail);
-    } catch {
-      /* ignore */
-    }
+    try { const j = await res.json(); if (j?.detail) detail = typeof j.detail === "string" ? j.detail : JSON.stringify(j.detail); } catch {}
     throw new Error(detail);
   }
   return res.json();
+}
+
+/** Image classifier status: model loaded? dataset size? training job? */
+export async function fetchImageClassifierStatus(): Promise<{
+  ok: boolean;
+  model?: { loaded?: boolean; ok?: boolean; balanced_accuracy?: number; image_size?: number; error?: string; hint?: string; [k: string]: unknown };
+  dataset?: { path?: string; exists?: boolean; n_samples?: number };
+  training?: { state?: string; message?: string; started_at?: string | null; finished_at?: string | null; result?: Record<string, unknown> | null; error?: string | null };
+}> {
+  return getJSON("/api/image-classifier/status");
+}
+
+/** Start ChartCNN training in the background. */
+export async function trainImageClassifier(body?: {
+  epochs?: number; patience?: number; batch_size?: number; image_size?: number; dataset?: string;
+}): Promise<{ ok: boolean; accepted?: boolean; training?: { state?: string; message?: string }; detail?: string }> {
+  return postJSON("/api/image-classifier/train", body ?? {}, 30_000);
 }
 
 export async function fetchRisk(): Promise<any> {
@@ -357,4 +225,3 @@ export async function fetchRisk(): Promise<any> {
 export async function fetchCalendar(): Promise<any> {
   return getJSON("/api/calendar");
 }
-
