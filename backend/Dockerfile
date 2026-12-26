@@ -30,14 +30,17 @@ COPY requirements-frozen.txt requirements.txt ./
 RUN pip install --prefix=/install --no-cache-dir -r requirements-frozen.txt \
     || pip install --prefix=/install --no-cache-dir -r requirements.txt
 
-# Optional Phase 7 forecast stack (CPU-only torch + chronos). Only runs when
-# WITH_FORECAST=true, so the default image stays lean.
+# CPU torch is always installed (residual ChartCNN image classifier).
+# Optional chronos forecast stack only when WITH_FORECAST=true.
 ARG WITH_FORECAST=true
-RUN if [ "$WITH_FORECAST" = "true" ]; then \
-      pip install --prefix=/install --no-cache-dir "torch==2.7.1+cpu" chronos-forecasting \
-        --index-url https://download.pytorch.org/whl/cpu \
-        --extra-index-url https://pypi.org/simple; \
-    fi
+RUN pip install --prefix=/install --no-cache-dir "torch==2.7.1+cpu" \
+      --index-url https://download.pytorch.org/whl/cpu \
+      --extra-index-url https://pypi.org/simple \
+    && if [ "$WITH_FORECAST" = "true" ]; then \
+         pip install --prefix=/install --no-cache-dir chronos-forecasting \
+           --index-url https://download.pytorch.org/whl/cpu \
+           --extra-index-url https://pypi.org/simple; \
+       fi
 
 # ---------- Stage 3: lean runtime image ----------
 FROM python:3.11-slim
@@ -67,23 +70,22 @@ ENV PYTHONUNBUFFERED=1 \
     ROLE=all \
     WORKER_HEAVY=true \
     WITH_FORECAST=${WITH_FORECAST} \
-    DATA_SOURCE=oanda \
-    PAIRS=EURUSD=X \
-    TIMEFRAMES=15m \
-    RUNNER_MODE=live \
+    DATA_SOURCE=yfinance \
+    PAIRS=EURUSD=X,GBPUSD=X,^STOXX50E,^DJI \
+    TIMEFRAMES=1h,4h \
+    RUNNER_MODE=replay \
     AUTO_SCAN_ENABLED=true \
-    AUTO_SCAN_INTERVAL_SEC=900 \
-    AUTO_SCAN_MODE=live \
-    AUTO_SCAN_TIMEFRAME=15m \
+    AUTO_SCAN_INTERVAL_SEC=3600 \
+    AUTO_SCAN_MODE=replay \
+    AUTO_SCAN_TIMEFRAME=1h \
     AUTO_SCAN_PERIOD=5d \
     MONITOR_INTERVAL_SEC=1800 \
     EXECUTE_ENABLED=false \
     ML_MIN_SAMPLES=8 \
     ML_MIN_NEW_LABELS=2 \
     ML_OVERFIT_GAP=0.22 \
-    ML_BOOTSTRAP_MAX_RATIO=4.0 \
-    ML_BOOTSTRAP_FLOOR=3200 \
-    ML_BOOTSTRAP_CAP=3200 \
+    ML_BOOTSTRAP_MAX_RATIO=1.0 \
+    ML_BOOTSTRAP_FLOOR=40 \
     ML_AUTO_RETRAIN=true \
     EXEC_KILL_SWITCH=false \
     ALERT_TICK_SEC=15 \
@@ -101,10 +103,8 @@ RUN mkdir -p delivery/logs execution/logs data/store data/store/ml backtest/repo
 # an empty bind-mounted data/store on first boot (immediate /api/candles).
 COPY data/store/ data/seed/
 
-# Do NOT switch to a non-root USER here. Compose bind-mounts
-# (delivery/logs, data/store, …) often land as root-owned on the host; a
-# non-root process could not write signals/logs and the desk went empty on
-# every container restart. The entrypoint chmod's the mounts at start.
+# Do NOT switch to a non-root USER here. Compose bind-mounts often land as
+# root-owned on the host; entrypoint chmod's the mounts at start.
 ENV AUTO_SCAN_ON_START=true
 
 EXPOSE 8000
