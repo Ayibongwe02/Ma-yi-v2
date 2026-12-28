@@ -122,11 +122,11 @@ export async function fetchLiveStatus(signalId: number, refresh = true): Promise
   return getJSON(`/api/signals/${signalId}/live-status`, { refresh });
 }
 
-export async function fetchMonitorOpen(params?: { refresh?: boolean; limit?: number }) {
+export async function fetchMonitorOpen(params?: { refresh?: boolean; limit?: number }): Promise<any> {
   return getJSON("/api/monitor/open", { refresh: params?.refresh ?? false, limit: params?.limit ?? 40 });
 }
 
-export async function fetchMonitorIdeas(params?: { hours?: number; limit?: number }) {
+export async function fetchMonitorIdeas(params?: { hours?: number; limit?: number }): Promise<any> {
   return getJSON("/api/monitor/ideas", { hours: params?.hours ?? 4, limit: params?.limit ?? 40 });
 }
 
@@ -166,7 +166,7 @@ export async function evaluateForecaster() {
   return postJSON("/api/forecast/ablation", undefined, 300_000);
 }
 
-export async function retrainMl() {
+export async function retrainMl(): Promise<any> {
   return postJSON("/api/ml/retrain", undefined, 180_000);
 }
 

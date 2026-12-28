@@ -58,6 +58,7 @@ function DeskShell() {
   const hydrate = useDeskStore((s) => s.hydrate);
   const refreshFromBackend = useDeskStore((s) => s.refreshFromBackend);
   const backendOnline = useDeskStore((s) => s.backendOnline);
+  const tape = useDeskStore((s) => s.tape);
   const anyLoading = scanning || autoScanning;
 
   const [selected, setSelected] = useState<Signal | null>(null);
@@ -100,7 +101,7 @@ function DeskShell() {
 
   // Listen for alert events and open-trade level changes; play 1s sounds.
   useEffect(() => {
-    if (backendOnline !== true) return;
+    if (backendOnline !== true || tape === false) return;
     const proto = window.location.protocol === "https:" ? "wss" : "ws";
     const ws = new WebSocket(`${proto}://${window.location.host}/ws/tape`);
     ws.onmessage = (msg) => {
@@ -232,7 +233,7 @@ function DeskShell() {
       } catch { /* ignore */ }
     };
     return () => { try { ws.close(); } catch { /* */ } };
-  }, [backendOnline]);
+  }, [backendOnline, tape]);
 
   useEffect(() => {
     const id = window.setInterval(tick, 2200);

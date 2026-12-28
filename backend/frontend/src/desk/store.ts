@@ -80,6 +80,8 @@ interface DeskStore {
   feed: number;
   hydrated: boolean;
   backendOnline: boolean | null;
+  /** False when /api/health says this process has no tape socket (preview bridge). */
+  tape: boolean | null;
   /** True while the desk is showing the synthetic offline feed. */
   usingDemoData: boolean;
   /** epoch ms of the last successful backend refresh, null if never. */
@@ -107,6 +109,7 @@ export const useDeskStore = create<DeskStore>((set, get) => ({
   feed: 0,
   hydrated: false,
   backendOnline: null,
+  tape: null,
   usingDemoData: true,
   lastUpdated: null,
 
@@ -131,7 +134,8 @@ export const useDeskStore = create<DeskStore>((set, get) => ({
       hydrated: true,
       ...(restored ? { live: restored, usingDemoData: false } : {}),
     });
-    // Probe backend once and pull live data if available
+    // Same-origin /api is the contract Docker uses (FastAPI on :8000) and the
+    // preview bridge uses. Always probe — never skip because VITE_API_BASE is empty.
     void (async () => {
       const online = await api.probeBackend();
       set({ backendOnline: online });
@@ -177,6 +181,7 @@ export const useDeskStore = create<DeskStore>((set, get) => ({
         logs: Array.isArray(logs) ? logs.slice(-120) : get().logs,
         killEnabled: !!kill.enabled,
         backendOnline: true,
+        tape: (health as { websocket?: boolean } | null)?.websocket !== false,
         usingDemoData: false,
         lastUpdated: Date.now(),
         autoScan: auto ?? get().autoScan,

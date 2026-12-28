@@ -105,7 +105,7 @@ export default function MonitorPage({ ml: mlProp, fallbackSignals = [], onSelect
       }
       // Auto-expand first few so the page feels alive on first visit
       if (expanded.size === 0 && (data.trades?.length ?? 0) > 0) {
-        setExpanded(new Set((data.trades ?? []).slice(0, 3).map((t) => t.id)));
+        setExpanded(new Set((data.trades ?? []).slice(0, 3).map((t: { id: number }) => t.id)));
       }
     } catch (e) {
       setError(e instanceof Error ? e.message : "Failed to load monitor feed");

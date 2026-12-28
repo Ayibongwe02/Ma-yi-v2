@@ -193,7 +193,7 @@ function getBuffer(kind: AlertSoundKind): AudioBuffer | null {
   if (buf) return buf;
   const samples = renderSound(kind, ctx.sampleRate);
   buf = ctx.createBuffer(1, samples.length, ctx.sampleRate);
-  buf.copyToChannel(samples, 0);
+  buf.getChannelData(0).set(samples);
   bufferCache.set(kind, buf);
   return buf;
 }
