@@ -9,6 +9,10 @@ export function cn(...inputs: ClassValue[]) {
 export function displayPair(pair: string): string {
   const map: Record<string, string> = {
     "EURUSD=X": "EUR/USD",
+    "GBPUSD=X": "GBP/USD",
+    "USDJPY=X": "USD/JPY",
+    "GBPJPY=X": "GBP/JPY",
+    "^DJI": "US30",
                       };
   return map[pair] || pair.replace("=X", "").replace("^", "");
 }

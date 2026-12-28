@@ -2,6 +2,10 @@ import type { Candle, LiveCommand, MlStatus, Order, PairBias, Signal } from "./t
 
 const PAIRS = [
   { pair: "EURUSD=X", px: 1.08462, vol: 0.00042, seed: 0x11a3 },
+  { pair: "GBPUSD=X", px: 1.2718, vol: 0.00055, seed: 0x22b4 },
+  { pair: "USDJPY=X", px: 148.35, vol: 0.08, seed: 0x33c5 },
+  { pair: "GBPJPY=X", px: 188.61, vol: 0.12, seed: 0x44d6 },
+  { pair: "^DJI", px: 41248, vol: 35, seed: 0x55e7 },
 ] as const;
 
 export const DEFAULT_PAIRS = PAIRS.map((p) => p.pair);
@@ -148,7 +152,7 @@ function buildSignals(): Signal[] {
     mkSignal({
       id: 102,
       hours: 2.4,
-      pair: "EURUSD=X",
+      pair: "GBPJPY=X",
       timeframe: "1h",
       pattern: "three_soldiers_crows",
       direction: -1,
@@ -173,7 +177,7 @@ function buildSignals(): Signal[] {
     mkSignal({
       id: 103,
       hours: 0.8,
-      pair: "EURUSD=X",
+      pair: "USDJPY=X",
       timeframe: "15m",
       pattern: "tweezer",
       direction: 1,
@@ -193,7 +197,7 @@ function buildSignals(): Signal[] {
     mkSignal({
       id: 201,
       hours: 5.5,
-      pair: "EURUSD=X",
+      pair: "GBPUSD=X",
       timeframe: "1h",
       pattern: "shooting_star",
       direction: -1,
@@ -213,7 +217,7 @@ function buildSignals(): Signal[] {
     mkSignal({
       id: 202,
       hours: 7.1,
-      pair: "EURUSD=X",
+      pair: "^DJI",
       timeframe: "1h",
       pattern: "engulfing",
       direction: 1,
@@ -251,7 +255,7 @@ function buildSignals(): Signal[] {
     mkSignal({
       id: 301,
       hours: 18,
-      pair: "EURUSD=X",
+      pair: "GBPUSD=X",
       timeframe: "1h",
       pattern: "engulfing",
       direction: 1,
@@ -272,9 +276,16 @@ function buildSignals(): Signal[] {
 
 const SIGNALS = buildSignals();
 
+export function getSignals(): Signal[] {
+  return SIGNALS;
+}
+
 export function getLiveCommand(): LiveCommand {
   const act_now = SIGNALS.filter((s) => Math.abs(s.final_score) >= 70 && !s.outcome);
   const watch = SIGNALS.filter((s) => Math.abs(s.final_score) >= 50 && Math.abs(s.final_score) < 70 && !s.outcome);
+  const noise = SIGNALS.filter((s) => Math.abs(s.final_score) >= 40 && Math.abs(s.final_score) < 50 && !s.outcome);
+  const forecasted = SIGNALS.filter((s) => !s.outcome);
+  const firing = [...act_now, ...watch];
   const pair_bias: PairBias[] = [
     {
       pair: "EURUSD=X",
@@ -291,7 +302,7 @@ export function getLiveCommand(): LiveCommand {
       divergence_label: "inst. long / retail short",
     },
     {
-      pair: "EURUSD=X",
+      pair: "GBPUSD=X",
       label: "GBP/USD",
       bias: "bearish",
       score: -18,
@@ -304,7 +315,7 @@ export function getLiveCommand(): LiveCommand {
       sentiment_score: 22,
     },
     {
-      pair: "EURUSD=X",
+      pair: "USDJPY=X",
       label: "USD/JPY",
       bias: "bullish",
       score: 27,
@@ -316,7 +327,7 @@ export function getLiveCommand(): LiveCommand {
       cot_score: 14,
     },
     {
-      pair: "EURUSD=X",
+      pair: "GBPJPY=X",
       label: "GBP/JPY",
       bias: "bearish",
       score: -33,
@@ -328,7 +339,7 @@ export function getLiveCommand(): LiveCommand {
       cot_score: -22,
     },
     {
-      pair: "EURUSD=X",
+      pair: "^DJI",
       label: "US30",
       bias: "bullish",
       score: 11,
@@ -343,6 +354,9 @@ export function getLiveCommand(): LiveCommand {
   return {
     act_now,
     watch,
+    noise,
+    forecasted,
+    firing,
     pair_bias,
     stats: { total: 47, wins: 18, losses: 11, pending: 18, win_rate: 0.62, expectancy: 0.34 },
     bias: { longs: 3, shorts: 2, net: 1 },
@@ -370,6 +384,6 @@ export const DEMO_LOGS: string[] = [
 ];
 
 export const DEMO_ORDERS: Order[] = [
-  { ts: hoursAgo(1.3), pair: "EURUSD=X", side: "BUY", units: 1000, status: "queued", dry_run: true },
-  { ts: hoursAgo(2.5), pair: "EURUSD=X", side: "SELL", units: 500, status: "queued", dry_run: true },
+  { ts: hoursAgo(1.3), pair: "EURUSD=X", side: "BUY", units: 1000, status: "queued", dry_run: true, id: "ord-101", signal_id: 101 },
+  { ts: hoursAgo(2.5), pair: "GBPJPY=X", side: "SELL", units: 500, status: "queued", dry_run: true, id: "ord-102", signal_id: 102 },
 ];
