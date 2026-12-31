@@ -99,9 +99,8 @@ ENV PYTHONUNBUFFERED=1 \
 RUN mkdir -p delivery/logs execution/logs data/store data/store/ml backtest/reports frontend/dist data/seed \
     && chmod +x start.sh start-react.sh start-stage2.sh start-worker.sh docker-entrypoint.sh 2>/dev/null || true
 
-# Bake seed candle CSVs into the image so the entrypoint can copy them into
-# an empty bind-mounted data/store on first boot (immediate /api/candles).
-COPY data/store/ data/seed/
+# Candle CSVs live on the runtime volume (data/store is not in git).
+# data/seed is created above; the entrypoint copies seeds only when they exist.
 
 # Do NOT switch to a non-root USER here. Compose bind-mounts often land as
 # root-owned on the host; entrypoint chmod's the mounts at start.

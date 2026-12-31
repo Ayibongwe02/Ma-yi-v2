@@ -82,8 +82,8 @@ ENV PYTHONUNBUFFERED=1 \
 RUN mkdir -p delivery/logs execution/logs data/store data/store/ml backtest/reports frontend/dist data/seed \
     && chmod +x start.sh start-react.sh start-stage2.sh start-worker.sh docker-entrypoint.sh 2>/dev/null || true
 
-# Seed candle CSVs for first-boot /api/candles (ignore if store empty in git)
-COPY backend/data/store/ data/seed/
+# Candle CSVs live on the runtime volume (data/store is not in git).
+# data/seed is created above; the entrypoint copies seeds only when they exist.
 
 EXPOSE 8000
 
