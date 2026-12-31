@@ -2,16 +2,17 @@
 
 Loads the full application from the committed main_impl snapshot (or GitHub
 fallback), then registers the image-classifier router.
+
+The snapshot is executed in this module so tests can patch names like
+ENGINE_LOG, and so ROOT stays the backend directory instead of /tmp.
 """
 from __future__ import annotations
 
-import runpy
-import tempfile
 import urllib.request
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent
-_IMPL = ROOT / "main_impl.py"
+_API_DIR = Path(__file__).resolve().parent
+_IMPL = _API_DIR / "main_impl.py"
 _FALLBACK = (
     "https://raw.githubusercontent.com/Ayibongwe02/Ma-yi-v2/"
     "69054ae46f744e7c858c272cd559f0c16a3322b1/backend/api/main.py"
@@ -44,13 +45,10 @@ def _ensure_router(src: str) -> str:
 
 
 _source = _ensure_router(_load())
-with tempfile.NamedTemporaryFile("w", suffix=".py", delete=False, encoding="utf-8") as tmp:
-    tmp.write(_source)
-    _path = tmp.name
-try:
-    _ns = runpy.run_path(_path, run_name=__name__)
-finally:
-    Path(_path).unlink(missing_ok=True)
-
-globals().update({k: v for k, v in _ns.items() if not k.startswith("__")})
-app = _ns["app"]
+# Keep __file__ on api/main.py. The snapshot does ROOT = parent.parent of
+# __file__, which must be the backend root (…/api/main.py -> backend).
+_here = str(_API_DIR / "main.py")
+_module = globals()
+_module["__file__"] = _here
+exec(compile(_source, _here, "exec"), _module)
+app = _module["app"]
